@@ -91,9 +91,11 @@ type RelyAuthModeInterface interface {
 
 // RelyAuthenticatorOptions define common options for the authenticator.
 type RelyAuthenticatorOptions struct {
-	GetEnv           goenvconf.GetEnvFunc
-	Logger           *slog.Logger
-	HTTPClient       *gohttpc.Client
+	GetEnv     goenvconf.GetEnvFunc
+	Logger     *slog.Logger
+	HTTPClient *gohttpc.Client
+	// CustomAttributes are shared between requests.
+	// Clip the slice before appending to it, so that append copies the array.
 	CustomAttributes []attribute.KeyValue
 	// Prefix is used to create unique JWKS registration keys, allowing multiple authenticators
 	// to register the same JWKS URL independently.

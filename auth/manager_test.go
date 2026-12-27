@@ -18,16 +18,20 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/testutils/require"
 	"github.com/hasura/goenvconf"
 	"github.com/relychan/gohttpc/authc/authscheme"
 	"github.com/relychan/rely-auth/auth/apikey"
 	"github.com/relychan/rely-auth/auth/authmode"
+	authjwt "github.com/relychan/rely-auth/auth/jwt"
 	"github.com/relychan/rely-auth/auth/noauth"
 	"github.com/stretchr/testify/assert"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 func TestNewRelyAuthManager(t *testing.T) {
@@ -290,4 +294,61 @@ func TestRelyAuthManager_RefreshProcess(t *testing.T) {
 	defer cancel()
 
 	manager.startReloadProcess(ctx, 1)
+}
+
+// This test detects data races only if it runs with the -race flag.
+func TestRelyAuthManager_Authenticate_ConcurrentCustomAttributes(t *testing.T) {
+	// Appending to a slice that has spare capacity writes to the shared array.
+	attributes := make([]attribute.KeyValue, 0, 8)
+	attributes = append(attributes, attribute.String("service", "test"))
+
+	key := authjwt.JWTKey{
+		Algorithm: jose.HS256,
+		Key:       new(goenvconf.NewEnvStringValue("my-secret-key-for-testing-at-least-32-bytes-long")),
+	}
+
+	signer, err := jose.NewSigner(jose.SigningKey{
+		Algorithm: jose.HS256,
+		Key:       []byte("another-secret-key-for-testing-at-least-32-bytes"),
+	}, nil)
+	require.NoError(t, err)
+
+	jws, err := signer.Sign([]byte(`{"exp":9761026354}`))
+	require.NoError(t, err)
+
+	token, err := jws.CompactSerialize()
+	require.NoError(t, err)
+
+	manager, err := NewRelyAuthManager(t.Context(), &RelyAuthConfig{
+		Definition: RelyAuthDefinition{
+			Modes: []RelyAuthMode{
+				NewRelyAuthMode(&authjwt.RelyAuthJWTConfig{
+					Mode:          authmode.AuthModeJWT,
+					TokenLocation: authscheme.TokenLocation{In: authscheme.InHeader, Name: "X-Token"},
+					Key:           key,
+				}),
+				NewRelyAuthMode(&noauth.RelyAuthNoAuthConfig{Mode: authmode.AuthModeNoAuth}),
+			},
+		},
+	}, authmode.WithCustomAttributes(attributes))
+	require.NoError(t, err)
+	defer manager.Close()
+
+	var wg sync.WaitGroup
+
+	for range 8 {
+		wg.Go(func() {
+			for range 20 {
+				_, err := manager.Authenticate(context.Background(), &authmode.AuthenticateRequestData{})
+				assert.NoError(t, err)
+
+				_, err = manager.Authenticate(context.Background(), &authmode.AuthenticateRequestData{
+					Headers: map[string]string{"x-token": token},
+				})
+				assert.Error(t, err)
+			}
+		})
+	}
+
+	wg.Wait()
 }

@@ -244,3 +244,30 @@ func TestSerializeSessionVariablesHasuraGraphQLEngine(t *testing.T) {
 		})
 	}
 }
+
+func TestSerializeSessionVariablesHasuraGraphQLEngine_ArrayEscaping(t *testing.T) {
+	testCases := []struct {
+		Name     string
+		Input    []any
+		Expected string
+	}{
+		{Name: "simple_values_are_not_quoted", Input: []any{"a", "b-1", 2, true}, Expected: `{a,b-1,2,true}`},
+		{Name: "uuid_and_email", Input: []any{"6ba7b810-9dad-11d1-80b4-00c04fd430c8", "a@b.c"}, Expected: `{6ba7b810-9dad-11d1-80b4-00c04fd430c8,a@b.c}`},
+		{Name: "comma", Input: []any{"a,b"}, Expected: `{"a,b"}`},
+		{Name: "braces", Input: []any{"{a}", "b}"}, Expected: `{"{a}","b}"}`},
+		{Name: "quote_and_backslash", Input: []any{`a","b`, `c\`}, Expected: `{"a\",\"b","c\\"}`},
+		{Name: "whitespace", Input: []any{" a", "b c", "d\n"}, Expected: "{\" a\",\"b c\",\"d\n\"}"},
+		{Name: "null_string", Input: []any{"NULL", "null"}, Expected: `{"NULL","null"}`},
+		{Name: "null_value_is_not_quoted", Input: []any{"a", nil}, Expected: `{a,null}`},
+		{Name: "nested_arrays", Input: []any{[]any{"a", "b,c"}, []any{"d"}}, Expected: `{{a,"b,c"},{d}}`},
+		{Name: "object", Input: []any{map[string]any{"a": "b"}}, Expected: `{"{\"a\":\"b\"}"}`},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			result, err := SerializeSessionVariablesHasuraGraphQLEngine(map[string]any{"x-hasura-values": tc.Input})
+			require.NoError(t, err)
+			assert.Equal(t, tc.Expected, result["x-hasura-values"])
+		})
+	}
+}

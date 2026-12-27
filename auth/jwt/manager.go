@@ -254,7 +254,7 @@ func Authenticate(
 					metric.WithAttributeSet(
 						attribute.NewSet(
 							append(
-								options.CustomAttributes,
+								slices.Clip(options.CustomAttributes),
 								authmetrics.AuthStatusFailedAttribute,
 								authModeAttr,
 								attribute.String("auth.id", key.config.ID),

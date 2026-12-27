@@ -121,7 +121,7 @@ func (am *RelyAuthManager) Authenticate(
 			time.Since(startTime).Seconds(),
 			metric.WithAttributeSet(attribute.NewSet(
 				append(
-					am.authenticator.CustomAttributes,
+					slices.Clip(am.authenticator.CustomAttributes),
 					authmetrics.AuthStatusFailedAttribute)...,
 			)),
 		)
@@ -137,7 +137,7 @@ func (am *RelyAuthManager) Authenticate(
 		time.Since(startTime).Seconds(),
 		metric.WithAttributeSet(attribute.NewSet(
 			append(
-				am.authenticator.CustomAttributes,
+				slices.Clip(am.authenticator.CustomAttributes),
 				authmetrics.AuthStatusSuccessAttribute)...,
 		)),
 	)

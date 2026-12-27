@@ -188,7 +188,7 @@ func (a *FallbackAuthenticator) authenticateOne(
 			metric.WithAttributeSet(
 				attribute.NewSet(
 					append(
-						a.CustomAttributes,
+						slices.Clip(a.CustomAttributes),
 						authmetrics.AuthStatusSuccessAttribute,
 						authModeAttr,
 						authIDAttr,
