@@ -1467,6 +1467,10 @@
           "type": "integer",
           "description": "The allowed leeway (in seconds) to the exp validation to account for clock skew."
         },
+        "allowMissingExpiration": {
+          "type": "boolean",
+          "description": "Accept tokens without the exp claim. Those tokens never expire, so they are rejected by default."
+        },
         "tokenLocation": {
           "$ref": "#/$defs/TokenLocation",
           "description": "Source of the JWT authentication token."
@@ -1871,7 +1875,7 @@
       "properties": {
         "forward": {
           "$ref": "#/$defs/AllOrListString",
-          "description": "The headers to be forwarded from the client request."
+          "description": "The headers to be forwarded from the client request. If omitted, no client header is forwarded in request headers."
         },
         "additional": {
           "additionalProperties": {

@@ -59,6 +59,7 @@ func (handler *HasuraDDNAuthHookHandler) Post(w http.ResponseWriter, r *http.Req
 	}
 
 	body.Headers = makeLowerCaseHeaders(body.Headers)
+	body.RemoteAddr = r.RemoteAddr
 
 	handler.handle(w, r, body, span)
 }
@@ -102,8 +103,9 @@ func (handler *HasuraDDNAuthHookHandler) handle(
 
 func newAuthenticateGETBody(r *http.Request) *authmode.AuthenticateRequestData {
 	body := authmode.AuthenticateRequestData{
-		URL:     r.URL.String(),
-		Headers: goutils.ExtractHeaders(r.Header),
+		URL:        r.URL.String(),
+		Headers:    goutils.ExtractHeaders(r.Header),
+		RemoteAddr: r.RemoteAddr,
 	}
 
 	return &body

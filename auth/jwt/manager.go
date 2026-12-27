@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -175,7 +176,11 @@ func Authenticate(
 	desiredAuthID := body.Headers[authmode.XRelyAuthID]
 	desiredRole := body.Headers[authmode.XHasuraRole]
 
-	for _, group := range keySets {
+	var parseErr error
+
+	// Sort keys so that the result doesn't depend on the random iteration order of maps.
+	for _, groupKey := range slices.Sorted(maps.Keys(keySets)) {
+		group := keySets[groupKey]
 		if len(group) == 0 {
 			continue
 		}
@@ -199,14 +204,19 @@ func Authenticate(
 
 		sig, err := jose.ParseSignedCompact(rawToken, algorithms)
 		if err != nil {
-			return output, fmt.Errorf("failed to parse signed token: %w", err)
+			// The value may belong to another auth mode. Try the next token location.
+			parseErr = fmt.Errorf("failed to parse signed token: %w", err)
+
+			continue
 		}
 
 		var claims jwt.Claims
 
 		err = json.Unmarshal(sig.UnsafePayloadWithoutVerification(), &claims)
 		if err != nil {
-			return output, fmt.Errorf("failed to decode jwt payload: %w", err)
+			parseErr = fmt.Errorf("failed to decode jwt payload: %w", err)
+
+			continue
 		}
 
 		metrics := authmetrics.GetRelyAuthMetrics()
@@ -256,6 +266,10 @@ func Authenticate(
 
 			return output, nil
 		}
+	}
+
+	if parseErr != nil {
+		return output, parseErr
 	}
 
 	return output, authmode.ErrAuthTokenNotFound

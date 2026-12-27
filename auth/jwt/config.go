@@ -42,6 +42,8 @@ type RelyAuthJWTConfig struct {
 	Issuer string `json:"issuer,omitempty" yaml:"issuer,omitempty"`
 	// The allowed leeway (in seconds) to the exp validation to account for clock skew.
 	AllowedSkew int `json:"allowedSkew,omitempty" yaml:"allowedSkew,omitempty"`
+	// Accept tokens without the exp claim. Those tokens never expire, so they are rejected by default.
+	AllowMissingExpiration bool `json:"allowMissingExpiration,omitempty" yaml:"allowMissingExpiration,omitempty"`
 	// Source of the JWT authentication token.
 	TokenLocation authscheme.TokenLocation `json:"tokenLocation" yaml:"tokenLocation"`
 	// Information of the JWT key to verify the token.
@@ -74,6 +76,7 @@ func (j RelyAuthJWTConfig) IsZero() bool {
 		len(j.Audience) == 0 &&
 		j.Issuer == "" &&
 		j.AllowedSkew == 0 &&
+		!j.AllowMissingExpiration &&
 		j.TokenLocation.IsZero() &&
 		j.Key.IsZero() &&
 		j.ClaimsConfig.IsZero()
@@ -86,6 +89,7 @@ func (j RelyAuthJWTConfig) Equal(target RelyAuthJWTConfig) bool {
 		goutils.EqualSliceSorted(j.Audience, target.Audience) &&
 		j.Issuer == target.Issuer &&
 		j.AllowedSkew == target.AllowedSkew &&
+		j.AllowMissingExpiration == target.AllowMissingExpiration &&
 		j.TokenLocation.Equal(target.TokenLocation) &&
 		j.Key.Equal(target.Key) &&
 		j.ClaimsConfig.Equal(target.ClaimsConfig)

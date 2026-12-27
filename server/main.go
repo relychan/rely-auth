@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"syscall"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -54,8 +55,8 @@ func runServer() error {
 		return fmt.Errorf("failed to initialize logger: %w", err)
 	}
 
-	// Handle SIGINT (CTRL+C) gracefully.
-	ctx, stop := signal.NotifyContext(context.TODO(), os.Interrupt)
+	// Handle SIGINT (CTRL+C) and SIGTERM (Docker and Kubernetes) gracefully.
+	ctx, stop := signal.NotifyContext(context.TODO(), os.Interrupt, syscall.SIGTERM)
 
 	ts, err := gotel.SetupOTelExporters(ctx, &envVars.Telemetry, BuildVersion, logger)
 	if err != nil {

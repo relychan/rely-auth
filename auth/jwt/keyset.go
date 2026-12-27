@@ -107,6 +107,11 @@ func (j *JWTKeySet) VerifySignature(
 
 // ValidateClaims checks claims in a token against expected values.
 func (j *JWTKeySet) ValidateClaims(claims *jwt.Claims) error {
+	// go-jose accepts tokens without the exp claim.
+	if claims.Expiry == nil && !j.config.AllowMissingExpiration {
+		return ErrJWTExpirationRequired
+	}
+
 	expectedClaims := jwt.Expected{
 		Issuer:      j.config.Issuer,
 		AnyAudience: j.config.Audience,

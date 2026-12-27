@@ -58,6 +58,8 @@ var (
 	ErrGetJWKsFailed = errors.New("jwk: get keys failed")
 	// ErrJWTVerificationFailed occurs when failed to verify the JWT auth token.
 	ErrJWTVerificationFailed = errors.New("failed to verify jwt token signature")
+	// ErrJWTExpirationRequired occurs when the JWT auth token has no exp claim.
+	ErrJWTExpirationRequired = errors.New("the exp claim is required")
 	// ErrInvalidJWTKey occurs when the JWT key is invalid.
 	ErrInvalidJWTKey = errors.New("invalid JWT key")
 )

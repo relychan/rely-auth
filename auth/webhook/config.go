@@ -214,7 +214,7 @@ func (wa WebhookAuthCustomRequestConfig) Equal(target WebhookAuthCustomRequestCo
 
 // WebhookAuthHeadersConfig is the configuration for the headers to be sent to the auth hook.
 type WebhookAuthHeadersConfig struct {
-	// The headers to be forwarded from the client request.
+	// The headers to be forwarded from the client request. If omitted, no client header is forwarded in request headers.
 	Forward *goutils.AllOrListString `json:"forward,omitempty" yaml:"forward,omitempty"`
 	// The additional headers to be sent to the auth hook.
 	Additional map[string]jmes.FieldMappingEntryStringConfig `json:"additional,omitempty" yaml:"additional,omitempty"`
