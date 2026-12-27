@@ -42,7 +42,10 @@ type JWTAuthenticator struct {
 	options authmode.RelyAuthenticatorOptions
 }
 
-var _ authmode.RelyAuthenticator = (*JWTAuthenticator)(nil)
+var (
+	_ authmode.RelyAuthenticator  = (*JWTAuthenticator)(nil)
+	_ authmode.CredentialDetector = (*JWTAuthenticator)(nil)
+)
 
 // NewJWTAuthenticator creates a JWT authenticator instance.
 func NewJWTAuthenticator(options authmode.RelyAuthenticatorOptions) *JWTAuthenticator {
@@ -117,6 +120,21 @@ func (ja JWTAuthenticator) Equal(target JWTAuthenticator) bool {
 	}
 
 	return true
+}
+
+// HasCredential checks if the request carries a token at any configured location, valid or not.
+func (ja *JWTAuthenticator) HasCredential(body *authmode.AuthenticateRequestData) bool {
+	for _, group := range ja.keySets {
+		if len(group) == 0 {
+			continue
+		}
+
+		if authmode.HasTokenAtLocation(body, &group[0].GetConfig().TokenLocation) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // Authenticate validates and authenticates the token from the auth webhook request.

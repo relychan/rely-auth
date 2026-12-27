@@ -1549,7 +1549,7 @@
         "mode",
         "sessionVariables"
       ],
-      "description": "RelyAuthNoAuthConfig contains the session variables configuration for unauthenticated users."
+      "description": "RelyAuthNoAuthConfig contains the session variables configuration for unauthenticated users.\nIf other auth modes are configured, requests that carry an invalid credential are rejected and do not fall back to this mode."
     },
     "RelyAuthSecurityRulesConfig": {
       "properties": {

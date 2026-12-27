@@ -37,7 +37,10 @@ type APIKeyAuthenticator struct {
 	value string
 }
 
-var _ authmode.RelyAuthenticator = (*APIKeyAuthenticator)(nil)
+var (
+	_ authmode.RelyAuthenticator  = (*APIKeyAuthenticator)(nil)
+	_ authmode.CredentialDetector = (*APIKeyAuthenticator)(nil)
+)
 
 // NewAPIKeyAuthenticator creates an API key authenticator instance.
 func NewAPIKeyAuthenticator(
@@ -109,6 +112,11 @@ func (*APIKeyAuthenticator) Mode() authmode.AuthMode {
 // Close handles the resources cleaning.
 func (*APIKeyAuthenticator) Close() error {
 	return nil
+}
+
+// HasCredential checks if the request carries an API key, valid or not.
+func (aka *APIKeyAuthenticator) HasCredential(body *authmode.AuthenticateRequestData) bool {
+	return authmode.HasTokenAtLocation(body, &aka.tokenLocation)
 }
 
 // Authenticate validates and authenticates the token from the auth webhook request.

@@ -73,6 +73,12 @@ type RelyAuthenticator interface {
 	Close() error
 }
 
+// CredentialDetector abstracts an authenticator that knows where the request carries its credential.
+type CredentialDetector interface {
+	// HasCredential checks if the request carries a credential for this authenticator, valid or not.
+	HasCredential(body *AuthenticateRequestData) bool
+}
+
 // RelyAuthModeInterface abstracts the interface of an auth mode definition.
 type RelyAuthModeInterface interface {
 	goutils.IsZeroer
@@ -166,6 +172,13 @@ type RelyAuthentication struct {
 	RelyAuthenticator
 
 	SecurityRules *RelyAuthSecurityRules
+}
+
+// HasCredential checks if the request carries a credential for the underlying authenticator, valid or not.
+func (ra *RelyAuthentication) HasCredential(body *AuthenticateRequestData) bool {
+	detector, ok := ra.RelyAuthenticator.(CredentialDetector)
+
+	return ok && detector.HasCredential(body)
 }
 
 // Authenticate validates and authenticates the token from the auth webhook request.

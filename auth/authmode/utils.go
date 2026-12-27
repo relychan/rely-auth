@@ -75,6 +75,17 @@ func FindAuthTokenByLocation(
 	return rawToken[prefixLength:], nil
 }
 
+// HasTokenAtLocation checks if the request has any value at the token location.
+// The scheme is ignored, so a token with another scheme is also found.
+func HasTokenAtLocation(
+	body *AuthenticateRequestData,
+	location *authscheme.TokenLocation,
+) bool {
+	rawToken, err := findTokenByLocation(body, location)
+
+	return err == nil && strings.TrimSpace(rawToken) != ""
+}
+
 // ValidateTokenLocation validates the token location.
 func ValidateTokenLocation(
 	tokenLocation authscheme.TokenLocation,
