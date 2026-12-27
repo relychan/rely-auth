@@ -197,7 +197,7 @@ func Authenticate(
 		slices.Sort(algorithms)
 		algorithms = slices.Compact(algorithms)
 
-		sig, err := jose.ParseSigned(rawToken, algorithms)
+		sig, err := jose.ParseSignedCompact(rawToken, algorithms)
 		if err != nil {
 			return output, fmt.Errorf("failed to parse signed token: %w", err)
 		}

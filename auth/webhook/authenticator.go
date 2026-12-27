@@ -84,7 +84,7 @@ func (wa *WebhookAuthenticator) Authenticate(
 		Mode: authmode.AuthModeWebhook,
 	}
 
-	err := wa.transformRequest(req.Request, body)
+	err := wa.transformRequest(ctx, req.Request, body)
 	if err != nil {
 		return result, fmt.Errorf("failed to transform request: %w", err)
 	}
@@ -98,7 +98,7 @@ func (wa *WebhookAuthenticator) Authenticate(
 		return result, ErrResponseBodyRequired
 	}
 
-	sessionVariables, err := wa.evaluateResponseBody(resp)
+	sessionVariables, err := wa.evaluateResponseBody(ctx, resp)
 
 	goutils.CloseResponse(resp)
 
@@ -211,6 +211,7 @@ func (wa *WebhookAuthenticator) initCustomRequest(
 }
 
 func (wa *WebhookAuthenticator) transformRequest(
+	ctx context.Context,
 	req *gohttpc.Request,
 	requestData *authmode.AuthenticateRequestData,
 ) error {
@@ -262,7 +263,7 @@ func (wa *WebhookAuthenticator) transformRequest(
 
 	req.Header().Set(httpheader.ContentType, httpheader.ContentTypeJSON)
 
-	newBody, err := wa.customRequest.Body.Transform(originalRequest)
+	newBody, err := wa.customRequest.Body.Transform(ctx, originalRequest)
 	if err != nil {
 		return fmt.Errorf("failed to transform request body: %w", err)
 	}
@@ -307,6 +308,7 @@ func (wa *WebhookAuthenticator) forwardRequestHeaders(
 }
 
 func (wa *WebhookAuthenticator) evaluateResponseBody(
+	ctx context.Context,
 	resp *http.Response,
 ) (map[string]any, error) {
 	if wa.customResponse.Body == nil {
@@ -329,7 +331,7 @@ func (wa *WebhookAuthenticator) evaluateResponseBody(
 		"body":    responseBody,
 	}
 
-	newBody, err := wa.customResponse.Body.Transform(responseVariables)
+	newBody, err := wa.customResponse.Body.Transform(ctx, responseVariables)
 	if err != nil {
 		return nil, fmt.Errorf("failed to transform response body: %w", err)
 	}

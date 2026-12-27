@@ -78,7 +78,10 @@ func runServer() error {
 		stop()
 	}()
 
-	router := setupRouter(envVars, authManager, ts)
+	router, err := setupRouter(envVars, authManager, ts)
+	if err != nil {
+		return err
+	}
 
 	err = gohttps.ListenAndServe(ctx, router, &envVars.Server)
 	if err != nil {
@@ -92,8 +95,12 @@ func setupRouter(
 	envVars *config.RelyAuthServerConfig,
 	authManager *auth.RelyAuthManager,
 	exporters *gotel.OTelExporters,
-) *chi.Mux {
-	router := gohttps.NewRouter(&envVars.Server, exporters.Logger)
+) (*chi.Mux, error) {
+	router, err := gohttps.NewRouter(&envVars.Server, exporters.Logger)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create router: %w", err)
+	}
+
 	router.Use(
 		gotel.NewTracingMiddleware(
 			exporters,
@@ -116,5 +123,5 @@ func setupRouter(
 	router.Get(pathAuthHGE, hgeHandlers.Get)
 	router.Post(pathAuthHGE, hgeHandlers.Post)
 
-	return router
+	return router, nil
 }
