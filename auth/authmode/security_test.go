@@ -868,3 +868,21 @@ func TestRelyAuthSecurityRules_Validate_WithHeaderRules(t *testing.T) {
 		require.NoError(t, err)
 	})
 }
+
+func TestAllowListMatcherRuleFromConfig_EmptyInclude(t *testing.T) {
+	t.Setenv("TEST_EMPTY_PATTERNS", "")
+
+	t.Run("empty_include_env_fails", func(t *testing.T) {
+		_, err := AllowListMatcherRuleFromConfig(RelyAuthAllowListConfig{
+			Include: new(goenvconf.NewEnvStringSliceVariable("TEST_EMPTY_PATTERNS")),
+		}, goenvconf.GetOSEnv)
+		assert.ErrorIs(t, err, ErrEmptyIncludeList)
+	})
+
+	t.Run("empty_exclude_env_is_accepted", func(t *testing.T) {
+		_, err := AllowListMatcherRuleFromConfig(RelyAuthAllowListConfig{
+			Exclude: new(goenvconf.NewEnvStringSliceVariable("TEST_EMPTY_PATTERNS")),
+		}, goenvconf.GetOSEnv)
+		require.NoError(t, err)
+	})
+}

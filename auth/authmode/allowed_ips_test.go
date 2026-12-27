@@ -620,3 +620,72 @@ func TestRelyAuthAllowedIPs_Validate(t *testing.T) {
 		require.NoError(t, err)
 	})
 }
+
+func TestRelyAuthAllowedIPs_Validate_ExcludePrecedence(t *testing.T) {
+	allowedIPs, err := AllowedIPsFromConfig(&RelyAuthIPAllowListConfig{
+		RelyAuthAllowListConfig: RelyAuthAllowListConfig{
+			Include: new(goenvconf.NewEnvStringSliceValue([]string{"10.0.0.0/8"})),
+			Exclude: new(goenvconf.NewEnvStringSliceValue([]string{"10.0.0.5/32"})),
+		},
+	}, goenvconf.GetOSEnv)
+	require.NoError(t, err)
+
+	testCases := []struct {
+		Name    string
+		IP      string
+		Blocked bool
+	}{
+		{Name: "included_ip_is_allowed", IP: "10.0.0.6"},
+		{Name: "excluded_ip_inside_included_range_is_blocked", IP: "10.0.0.5", Blocked: true},
+		{Name: "ip_outside_included_range_is_blocked", IP: "192.168.1.1", Blocked: true},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			err := allowedIPs.Validate(&AuthenticateRequestData{
+				Headers: map[string]string{"x-forwarded-for": tc.IP},
+			})
+
+			if tc.Blocked {
+				assert.ErrorIs(t, err, goutils.ErrBlockedIP)
+
+				return
+			}
+
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestAllowedIPsFromConfig_EmptyInclude(t *testing.T) {
+	t.Setenv("TEST_EMPTY_IPS", "")
+	t.Setenv("TEST_BLANK_IPS", " , ")
+
+	testCases := []struct {
+		Name    string
+		Include goenvconf.EnvStringSlice
+	}{
+		{Name: "empty_env", Include: goenvconf.NewEnvStringSliceVariable("TEST_EMPTY_IPS")},
+		{Name: "blank_env", Include: goenvconf.NewEnvStringSliceVariable("TEST_BLANK_IPS")},
+		{Name: "empty_literal", Include: goenvconf.NewEnvStringSliceValue([]string{})},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			_, err := AllowedIPsFromConfig(&RelyAuthIPAllowListConfig{
+				RelyAuthAllowListConfig: RelyAuthAllowListConfig{Include: &tc.Include},
+			}, goenvconf.GetOSEnv)
+			assert.ErrorIs(t, err, ErrEmptyIncludeList)
+		})
+	}
+
+	t.Run("empty_exclude_env_is_accepted", func(t *testing.T) {
+		_, err := AllowedIPsFromConfig(&RelyAuthIPAllowListConfig{
+			RelyAuthAllowListConfig: RelyAuthAllowListConfig{
+				Include: new(goenvconf.NewEnvStringSliceValue([]string{"10.0.0.0/8"})),
+				Exclude: new(goenvconf.NewEnvStringSliceVariable("TEST_EMPTY_IPS")),
+			},
+		}, goenvconf.GetOSEnv)
+		require.NoError(t, err)
+	})
+}

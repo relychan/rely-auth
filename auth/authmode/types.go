@@ -51,6 +51,8 @@ var (
 	ErrUnsupportedAuthMode = errors.New("unsupported auth mode")
 	// ErrEmptyAllowedIPs occurs when the allowed IPs config is empty.
 	ErrEmptyAllowedIPs = errors.New("allowed IPs config is empty")
+	// ErrEmptyIncludeList occurs when an include list is configured but resolves to no value.
+	ErrEmptyIncludeList = errors.New("include list is configured but has no value")
 	// ErrInvalidSubnet occurs when the subnet string is invalid.
 	ErrInvalidSubnet = errors.New("invalid IP or subnet")
 	// ErrInvalidIP occurs when the IP string is invalid.

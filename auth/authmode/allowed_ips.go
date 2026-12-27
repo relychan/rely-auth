@@ -164,6 +164,12 @@ func AllowedIPsFromConfig(
 		return nil, fmt.Errorf("failed to parse allowed IP: %w", err)
 	}
 
+	// An empty include list allows every IP. Fail instead if the list was configured,
+	// e.g. the environment variable is set to an empty string.
+	if conf.Include != nil && len(include) == 0 {
+		return nil, fmt.Errorf("failed to parse allowed IP: %w", ErrEmptyIncludeList)
+	}
+
 	exclude, err := parseEnvSubnets(conf.Exclude, getEnvFunc)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse disallowed IP: %w", err)
@@ -231,6 +237,12 @@ func (rai *RelyAuthIPAllowList) Validate(body *AuthenticateRequestData) error {
 	clientIP, err := rai.GetClientIPs(body)
 	if err != nil {
 		return err
+	}
+
+	// goutils.ValidateIP accepts an included IP before checking the excluded ranges.
+	// Excluded ranges must take precedence, as they do in header rules.
+	if inAnyIPPrefix(clientIP, rai.BlockedIPRanges) {
+		return goutils.ErrBlockedIP
 	}
 
 	return goutils.ValidateIP(clientIP, rai.ValidateIPOptions)

@@ -16,13 +16,19 @@ package config
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/go-jose/go-jose/v4/testutils/require"
 	"github.com/hasura/gotel"
+	"github.com/relychan/rely-auth/auth/jwt"
 	"github.com/stretchr/testify/assert"
 	"go.opentelemetry.io/otel"
 )
@@ -407,4 +413,55 @@ func TestInitAuthManager_JSONConfig(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, manager != nil)
 	defer manager.Close()
+}
+
+func TestInitAuthManager_ReloadsJWKS(t *testing.T) {
+	jwt.ResetJWKStore()
+	t.Cleanup(jwt.ResetJWKStore)
+
+	var fetches atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fetches.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"keys":[]}`))
+	}))
+	defer server.Close()
+
+	configPath := filepath.Join(t.TempDir(), "auth.yaml")
+	err := os.WriteFile(configPath, fmt.Appendf(nil, `
+definition:
+  settings:
+    reloadInterval: 1
+  modes:
+  - mode: jwt
+    tokenLocation:
+      in: header
+      name: Authorization
+      scheme: Bearer
+    key:
+      jwkFromUrl:
+        value: %s
+    claimsConfig:
+      locations:
+        x-hasura-role:
+          path: role
+`, server.URL), 0o600)
+	require.NoError(t, err)
+
+	manager, err := InitAuthManager(t.Context(), configPath, newTestExporters())
+	require.NoError(t, err)
+
+	assert.Eventually(t, func() bool { return fetches.Load() >= 2 }, 5*time.Second, 20*time.Millisecond,
+		"keys must be reloaded after the initialization returns")
+
+	require.NoError(t, manager.Close())
+
+	// Let a reload that started before Close finish.
+	time.Sleep(100 * time.Millisecond)
+
+	stopped := fetches.Load()
+
+	time.Sleep(1200 * time.Millisecond)
+	assert.Equal(t, stopped, fetches.Load(), "reloading must stop after Close")
 }

@@ -263,9 +263,16 @@ func (wa *WebhookAuthenticator) transformRequest(
 
 	req.Header().Set(httpheader.ContentType, httpheader.ContentTypeJSON)
 
-	newBody, err := wa.customRequest.Body.Transform(ctx, originalRequest)
-	if err != nil {
-		return fmt.Errorf("failed to transform request body: %w", err)
+	// Send the original request data in the Hasura webhook format by default.
+	var newBody any = requestData
+
+	if wa.customRequest.Body != nil {
+		var err error
+
+		newBody, err = wa.customRequest.Body.Transform(ctx, originalRequest)
+		if err != nil {
+			return fmt.Errorf("failed to transform request body: %w", err)
+		}
 	}
 
 	bodyBuf := new(bytes.Buffer)
@@ -273,7 +280,7 @@ func (wa *WebhookAuthenticator) transformRequest(
 	enc := json.NewEncoder(bodyBuf)
 	enc.SetEscapeHTML(false)
 
-	err = enc.Encode(newBody)
+	err := enc.Encode(newBody)
 	if err != nil {
 		return fmt.Errorf("failed to transform request body: %w", err)
 	}

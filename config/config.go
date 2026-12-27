@@ -90,10 +90,10 @@ func InitAuthManager(
 	configPath string,
 	exporters *gotel.OTelExporters,
 ) (*auth.RelyAuthManager, error) {
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	readCtx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 
-	authConfig, err := goutils.ReadJSONOrYAMLFile[auth.RelyAuthConfig](ctx, configPath)
+	authConfig, err := goutils.ReadJSONOrYAMLFile[auth.RelyAuthConfig](readCtx, configPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load auth config: %w", err)
 	}
@@ -119,6 +119,8 @@ func InitAuthManager(
 
 	authmetrics.SetRelyAuthMetrics(authMetrics)
 
+	// The manager keeps the context to reload JSON web keys in the background,
+	// so it must not receive the context that is canceled when this function returns.
 	manager, err := auth.NewRelyAuthManager(
 		ctx,
 		authConfig,

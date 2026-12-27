@@ -40,6 +40,11 @@ func AllowListMatcherRuleFromConfig(
 		return nil, fmt.Errorf("include: %w", err)
 	}
 
+	// An empty include list allows every value. Fail instead if the list was configured.
+	if conf.Include != nil && len(include) == 0 {
+		return nil, fmt.Errorf("include: %w", ErrEmptyIncludeList)
+	}
+
 	exclude, err := regexpMatchersFromConfig(conf.Exclude, getEnvFunc)
 	if err != nil {
 		return nil, fmt.Errorf("exclude: %w", err)
