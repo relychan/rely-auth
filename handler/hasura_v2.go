@@ -58,6 +58,7 @@ func (handler *HasuraGraphQLEngineAuthHookHandler) Post(w http.ResponseWriter, r
 	}
 
 	body.Headers = makeLowerCaseHeaders(body.Headers)
+	body.RemoteAddr = r.RemoteAddr
 
 	handler.handle(w, r, span, body)
 }

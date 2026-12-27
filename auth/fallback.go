@@ -21,6 +21,7 @@ import (
 	"slices"
 
 	"github.com/hasura/gotel"
+	"github.com/relychan/gohttpc/authc/authscheme"
 	"github.com/relychan/goutils/httperror"
 	"github.com/relychan/rely-auth/auth/authmetrics"
 	"github.com/relychan/rely-auth/auth/authmode"
@@ -82,6 +83,13 @@ func (a *FallbackAuthenticator) Authenticate(
 			continue
 		}
 
+		// A request with a rejected credential must not be downgraded to an anonymous user.
+		if authMode == authmode.AuthModeNoAuth && finalError != nil && a.HasCredential(body) {
+			logger.Debug("Skipped the noAuth fallback because the request has a credential")
+
+			continue
+		}
+
 		result, isTokenNotFound, err := a.authenticateOne(
 			ctx,
 			body,
@@ -116,6 +124,23 @@ func (a *FallbackAuthenticator) Authenticate(
 	}
 
 	return authmode.AuthenticatedOutput{}, finalError
+}
+
+// HasCredential checks if the request carries a credential, valid or not. It is either the Authorization header
+// or a value at the token location of any authenticator.
+func (a *FallbackAuthenticator) HasCredential(body *authmode.AuthenticateRequestData) bool {
+	if authmode.HasTokenAtLocation(body, &authscheme.TokenLocation{
+		In:   authscheme.InHeader,
+		Name: "authorization",
+	}) {
+		return true
+	}
+
+	return slices.ContainsFunc(a.Authenticators, func(au authmode.RelyAuthenticator) bool {
+		detector, ok := au.(authmode.CredentialDetector)
+
+		return ok && detector.HasCredential(body)
+	})
 }
 
 // IDs returns identities of this authenticator.
@@ -163,7 +188,7 @@ func (a *FallbackAuthenticator) authenticateOne(
 			metric.WithAttributeSet(
 				attribute.NewSet(
 					append(
-						a.CustomAttributes,
+						slices.Clip(a.CustomAttributes),
 						authmetrics.AuthStatusSuccessAttribute,
 						authModeAttr,
 						authIDAttr,

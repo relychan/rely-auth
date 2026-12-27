@@ -107,6 +107,11 @@ func (j *JWTKeySet) VerifySignature(
 
 // ValidateClaims checks claims in a token against expected values.
 func (j *JWTKeySet) ValidateClaims(claims *jwt.Claims) error {
+	// go-jose accepts tokens without the exp claim.
+	if claims.Expiry == nil && !j.config.AllowMissingExpiration {
+		return ErrJWTExpirationRequired
+	}
+
 	expectedClaims := jwt.Expected{
 		Issuer:      j.config.Issuer,
 		AnyAudience: j.config.Audience,
@@ -222,6 +227,11 @@ func (j *JWTKeySet) getClaimsFromNamespace(rawClaims map[string]any) (map[string
 				ErrJWTClaimsMalformedStringifyJSON,
 				err.Error(),
 			)
+		}
+
+		// The decoded map is nil if the claims string is "null".
+		if rawJSONValue == nil {
+			return map[string]any{}, nil
 		}
 
 		return rawJSONValue, nil

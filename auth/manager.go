@@ -49,6 +49,7 @@ type RelyAuthManager struct {
 }
 
 // NewRelyAuthManager creates a new RelyAuthManager instance from config.
+// The context is also used to reload JSON web keys in the background. Reloading stops when it is canceled.
 func NewRelyAuthManager(
 	ctx context.Context,
 	config *RelyAuthConfig,
@@ -120,7 +121,7 @@ func (am *RelyAuthManager) Authenticate(
 			time.Since(startTime).Seconds(),
 			metric.WithAttributeSet(attribute.NewSet(
 				append(
-					am.authenticator.CustomAttributes,
+					slices.Clip(am.authenticator.CustomAttributes),
 					authmetrics.AuthStatusFailedAttribute)...,
 			)),
 		)
@@ -136,7 +137,7 @@ func (am *RelyAuthManager) Authenticate(
 		time.Since(startTime).Seconds(),
 		metric.WithAttributeSet(attribute.NewSet(
 			append(
-				am.authenticator.CustomAttributes,
+				slices.Clip(am.authenticator.CustomAttributes),
 				authmetrics.AuthStatusSuccessAttribute)...,
 		)),
 	)
@@ -278,6 +279,15 @@ func (am *RelyAuthManager) init(
 }
 
 func (am *RelyAuthManager) startReloadProcess(ctx context.Context, reloadInterval int) {
+	am.mu.Lock()
+	stopChan := am.stopChan
+	am.mu.Unlock()
+
+	// already closed. Exit
+	if stopChan == nil {
+		return
+	}
+
 	ticker := time.NewTicker(time.Duration(reloadInterval) * time.Second)
 	defer ticker.Stop()
 
@@ -285,19 +295,9 @@ func (am *RelyAuthManager) startReloadProcess(ctx context.Context, reloadInterva
 		select {
 		case <-ctx.Done():
 			return
-		case <-am.stopChan:
+		case <-stopChan:
 			return
 		case <-ticker.C:
-			var isStop bool
-
-			am.mu.Lock()
-			isStop = am.stopChan == nil
-			am.mu.Unlock()
-
-			if isStop {
-				return
-			}
-
 			err := jwt.ReloadJWKS(ctx)
 			if err != nil {
 				am.logger.Error(

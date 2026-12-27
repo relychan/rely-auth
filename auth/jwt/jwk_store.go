@@ -113,7 +113,6 @@ func RegisterJWKS(
 		jwk = &JWKS{
 			url:        encodedURL,
 			httpClient: opts.httpClient,
-			inflight:   globalJWKStore.inflight,
 		}
 
 		// fetch JSON web key to validate if the JWK URL is valid.

@@ -28,6 +28,8 @@ import (
 	"github.com/relychan/goutils"
 )
 
+var arrayElementEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+
 // GetAuthModeHeader gets the authentication mode from request headers.
 // Note that headers must be converted to a string map with keys in lower-case.
 func GetAuthModeHeader(headers map[string]string) string {
@@ -73,6 +75,17 @@ func FindAuthTokenByLocation(
 	}
 
 	return rawToken[prefixLength:], nil
+}
+
+// HasTokenAtLocation checks if the request has any value at the token location.
+// The scheme is ignored, so a token with another scheme is also found.
+func HasTokenAtLocation(
+	body *AuthenticateRequestData,
+	location *authscheme.TokenLocation,
+) bool {
+	rawToken, err := findTokenByLocation(body, location)
+
+	return err == nil && strings.TrimSpace(rawToken) != ""
 }
 
 // ValidateTokenLocation validates the token location.
@@ -127,9 +140,18 @@ func serializeSessionVariableHasuraGraphQLEngine(value any) (string, error) {
 				return "", fmt.Errorf("%d: %w", i, err)
 			}
 
-			if result != "" {
-				results = append(results, result)
+			if result == "" {
+				continue
 			}
+
+			switch item.(type) {
+			case nil, []any:
+				// The unquoted null is the SQL NULL. Nested arrays are already serialized to array literals.
+			default:
+				result = quoteArrayElement(result)
+			}
+
+			results = append(results, result)
 		}
 
 		return "{" + strings.Join(results, ",") + "}", nil
@@ -141,6 +163,17 @@ func serializeSessionVariableHasuraGraphQLEngine(value any) (string, error) {
 
 		return string(jsonValue), nil
 	}
+}
+
+// quoteArrayElement quotes the element of a PostgreSQL array literal if it has special characters.
+// Otherwise, a value with a comma could add extra elements to the array.
+// See https://www.postgresql.org/docs/current/arrays.html#ARRAYS-IO
+func quoteArrayElement(value string) string {
+	if !strings.ContainsAny(value, "{},\"\\ \t\n\r\v\f") && !strings.EqualFold(value, "null") {
+		return value
+	}
+
+	return `"` + arrayElementEscaper.Replace(value) + `"`
 }
 
 func findTokenByLocation(

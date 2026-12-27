@@ -21,6 +21,7 @@ import (
 )
 
 // RelyAuthNoAuthConfig contains the session variables configuration for unauthenticated users.
+// If other auth modes are configured, requests that carry an invalid credential are rejected and do not fall back to this mode.
 type RelyAuthNoAuthConfig struct {
 	// Unique identity of the auth config.
 	// If not set, ID will be the index of the array.

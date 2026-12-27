@@ -17,6 +17,7 @@ package webhook
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -518,4 +519,80 @@ func TestWebhookConfig_ValidateInvalidMethod(t *testing.T) {
 
 	err := config.Validate()
 	assert.ErrorContains(t, err, "must be one of GET or POST")
+}
+
+func TestWebhookAuthenticator_POST_DefaultBody(t *testing.T) {
+	testCases := []struct {
+		Name          string
+		CustomRequest *WebhookAuthCustomRequestConfig
+		Request       json.RawMessage
+		Expected      string
+	}{
+		{
+			Name:     "without_custom_request",
+			Request:  json.RawMessage(`{"query":"{ a }"}`),
+			Expected: `{"url":"/graphql","headers":{"authorization":"Bearer token"},"request":{"query":"{ a }"}}`,
+		},
+		{
+			Name:          "custom_request_without_body",
+			CustomRequest: &WebhookAuthCustomRequestConfig{Headers: &WebhookAuthHeadersConfig{}},
+			Expected:      `{"url":"/graphql","headers":{"authorization":"Bearer token"},"request":null}`,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, err := io.ReadAll(r.Body)
+				assert.NoError(t, err)
+				assert.JSONEq(t, tc.Expected, string(body))
+				assert.Equal(t, "application/json", r.Header.Get("Content-Type"))
+
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"x-hasura-role":"user"}`))
+			}))
+			defer server.Close()
+
+			config := NewRelyAuthWebhookConfig(goenvconf.NewEnvStringValue(server.URL), http.MethodPost)
+			config.CustomRequest = tc.CustomRequest
+
+			authenticator, err := NewWebhookAuthenticator(config, authmode.NewRelyAuthenticatorOptions())
+			require.NoError(t, err)
+			defer authenticator.Close()
+
+			result, err := authenticator.Authenticate(context.Background(), &authmode.AuthenticateRequestData{
+				URL:     "/graphql",
+				Headers: map[string]string{"authorization": "Bearer token"},
+				Request: tc.Request,
+			})
+			require.NoError(t, err)
+			assert.Equal(t, map[string]any{"x-hasura-role": "user"}, result.SessionVariables)
+		})
+	}
+}
+
+func TestWebhookAuthenticator_NullTransformedResponse(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"x-hasura-role":"user"}`))
+	}))
+	defer server.Close()
+
+	var config RelyAuthWebhookConfig
+
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"mode": "webhook",
+		"method": "GET",
+		"url": {"value": "`+server.URL+`"},
+		"customResponse": {
+			"response": {"type": "gotmpl", "contentType": "application/json", "template": "null"}
+		}
+	}`), &config))
+
+	authenticator, err := NewWebhookAuthenticator(&config, authmode.NewRelyAuthenticatorOptions())
+	require.NoError(t, err)
+	defer authenticator.Close()
+
+	_, err = authenticator.Authenticate(t.Context(), &authmode.AuthenticateRequestData{})
+	assert.ErrorIs(t, err, ErrMalformedTransformedResponseBody)
 }

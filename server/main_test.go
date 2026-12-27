@@ -67,7 +67,9 @@ func initTestServer(t *testing.T, configPath string) (*httptest.Server, func()) 
 	authManager, err := config.InitAuthManager(t.Context(), envVars.GetConfigPath(), exporters)
 	require.NoError(t, err)
 
-	router := setupRouter(envVars, authManager, exporters)
+	router, err := setupRouter(envVars, authManager, exporters)
+	require.NoError(t, err)
+
 	server := httptest.NewServer(router)
 
 	shutdown := func() {

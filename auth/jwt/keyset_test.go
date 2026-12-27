@@ -659,3 +659,21 @@ func TestJWTKeySet_InitWithJWKURL(t *testing.T) {
 	assert.Equal(t, server.URL, result.url)
 	assert.True(t, len(result.cachedKeys.Load().Keys) > 0)
 }
+
+func TestJWTKeySet_TransformClaims_NullStringifiedNamespace(t *testing.T) {
+	config := newTestConfig(
+		JWTKey{Algorithm: jose.HS256, Key: new(goenvconf.NewEnvStringValue(testHMACKey))},
+		"Authorization", "Bearer")
+	config.ClaimsConfig.Namespace = &JWTClaimsNamespace{
+		Location:     "claims",
+		ClaimsFormat: JWTClaimsFormatStringifiedJSON,
+	}
+
+	keyset, err := NewJWTKeySet(t.Context(), &config, nil, authmode.NewRelyAuthenticatorOptions())
+	require.NoError(t, err)
+
+	// A null namespace is the same as an absent one.
+	result, err := keyset.TransformClaims([]byte(`{"claims":"null","sub":"user-1"}`), "")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"x-hasura-user-id": "user-1"}, result)
+}

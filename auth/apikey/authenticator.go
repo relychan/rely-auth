@@ -17,6 +17,8 @@ package apikey
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 
@@ -37,7 +39,10 @@ type APIKeyAuthenticator struct {
 	value string
 }
 
-var _ authmode.RelyAuthenticator = (*APIKeyAuthenticator)(nil)
+var (
+	_ authmode.RelyAuthenticator  = (*APIKeyAuthenticator)(nil)
+	_ authmode.CredentialDetector = (*APIKeyAuthenticator)(nil)
+)
 
 // NewAPIKeyAuthenticator creates an API key authenticator instance.
 func NewAPIKeyAuthenticator(
@@ -111,6 +116,11 @@ func (*APIKeyAuthenticator) Close() error {
 	return nil
 }
 
+// HasCredential checks if the request carries an API key, valid or not.
+func (aka *APIKeyAuthenticator) HasCredential(body *authmode.AuthenticateRequestData) bool {
+	return authmode.HasTokenAtLocation(body, &aka.tokenLocation)
+}
+
 // Authenticate validates and authenticates the token from the auth webhook request.
 func (aka *APIKeyAuthenticator) Authenticate(
 	_ context.Context,
@@ -126,7 +136,11 @@ func (aka *APIKeyAuthenticator) Authenticate(
 		return result, err
 	}
 
-	if rawToken != aka.value {
+	// Compare digests in constant time, so that the duration reveals neither the content nor the length of the key.
+	tokenDigest := sha256.Sum256([]byte(rawToken))
+	valueDigest := sha256.Sum256([]byte(aka.value))
+
+	if subtle.ConstantTimeCompare(tokenDigest[:], valueDigest[:]) != 1 {
 		return result, errAPIKeyNotMatched
 	}
 

@@ -20,12 +20,24 @@ import (
 	"fmt"
 	"net/http"
 	"sync/atomic"
+	"time"
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/relychan/gohttpc"
 	"github.com/relychan/goutils"
 	"github.com/relychan/goutils/httpheader"
 	"golang.org/x/sync/singleflight"
+)
+
+const (
+	// The minimum duration between two fetches that are triggered by unverifiable tokens.
+	// Without it, every forged token sends a request to the identity provider.
+	jwksRefreshCooldown = 10 * time.Second
+	// The maximum duration of a fetch that is triggered by an unverifiable token.
+	jwksRefreshTimeout = 30 * time.Second
+	// The singleflight key of fetches that are triggered by unverifiable tokens.
+	// They must not share results with the reload process, which ignores the cooldown.
+	jwksRefreshKey = "refresh"
 )
 
 type jsonWebKeySet struct {
@@ -36,9 +48,11 @@ type jsonWebKeySet struct {
 // JWKS represents a JSON key set secret.
 type JWKS struct {
 	url      string
-	inflight *singleflight.Group
+	inflight singleflight.Group
 	// A set of cached JSON Web keys.
 	cachedKeys atomic.Pointer[jsonWebKeySet]
+	// The time of the last attempt to fetch keys, successful or not.
+	lastFetchedAt atomic.Pointer[time.Time]
 	// The HTTP client is used to fetch JSON web keys
 	httpClient *gohttpc.Client
 }
@@ -80,36 +94,76 @@ func (j *JWKS) VerifySignature(
 	}
 
 	keyset := j.cachedKeys.Load()
-	if keyset != nil {
-		for _, key := range keyset.Keys {
-			if keyID == "" || key.KeyID == keyID {
-				payload, err := jws.Verify(&key)
-				if err == nil {
-					return payload, nil
-				}
-			}
-		}
+
+	payload, ok := keyset.verify(jws, keyID)
+	if ok {
+		return payload, nil
 	}
 
 	// If the kid doesn't match, check for new keys from the remote. This is the
 	// strategy recommended by the spec.
 	//
 	// https://openid.net/specs/openid-connect-core-1_0.html#RotateSigKeys
-	keys, err := j.keysFromRemoteInflight(ctx)
+	err := j.refreshKeys(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch json web keys: %w", err)
 	}
 
-	for _, key := range keys {
-		if keyID == "" || key.KeyID == keyID {
-			payload, err := jws.Verify(&key)
-			if err == nil {
-				return payload, nil
-			}
+	latestKeyset := j.cachedKeys.Load()
+	if latestKeyset == keyset {
+		return nil, ErrJWTVerificationFailed
+	}
+
+	payload, ok = latestKeyset.verify(jws, keyID)
+	if !ok {
+		return nil, ErrJWTVerificationFailed
+	}
+
+	return payload, nil
+}
+
+// refreshKeys fetches the key set from the remote, unless it was fetched recently.
+func (j *JWKS) refreshKeys(ctx context.Context) error {
+	result := j.inflight.DoChan(jwksRefreshKey, func() (any, error) {
+		lastFetchedAt := j.lastFetchedAt.Load()
+		if lastFetchedAt != nil && time.Since(*lastFetchedAt) < jwksRefreshCooldown {
+			return nil, nil
+		}
+
+		// The result is shared between requests.
+		// The cancellation of the first request must not fail the others.
+		fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), jwksRefreshTimeout)
+		defer cancel()
+
+		return j.keysFromRemote(fetchCtx)
+	})
+
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case res := <-result:
+		return res.Err
+	}
+}
+
+// verify checks the signature against keys that match the key ID.
+func (ks *jsonWebKeySet) verify(jws *jose.JSONWebSignature, keyID string) ([]byte, bool) {
+	if ks == nil {
+		return nil, false
+	}
+
+	for _, key := range ks.Keys {
+		if keyID != "" && key.KeyID != keyID {
+			continue
+		}
+
+		payload, err := jws.Verify(&key)
+		if err == nil {
+			return payload, true
 		}
 	}
 
-	return nil, ErrJWTVerificationFailed
+	return nil, false
 }
 
 // keysFromRemoteInflight syncs the key set from the remote set, records the values in the
@@ -131,6 +185,8 @@ func (j *JWKS) keysFromRemoteInflight(ctx context.Context) ([]jose.JSONWebKey, e
 }
 
 func (j *JWKS) keysFromRemote(ctx context.Context) ([]jose.JSONWebKey, error) {
+	j.lastFetchedAt.Store(new(time.Now()))
+
 	// Sync keys from the remote source.
 	keys, updateErr := j.updateKeys(ctx)
 
