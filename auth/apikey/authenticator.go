@@ -17,6 +17,8 @@ package apikey
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 
@@ -134,7 +136,11 @@ func (aka *APIKeyAuthenticator) Authenticate(
 		return result, err
 	}
 
-	if rawToken != aka.value {
+	// Compare digests in constant time, so that the duration reveals neither the content nor the length of the key.
+	tokenDigest := sha256.Sum256([]byte(rawToken))
+	valueDigest := sha256.Sum256([]byte(aka.value))
+
+	if subtle.ConstantTimeCompare(tokenDigest[:], valueDigest[:]) != 1 {
 		return result, errAPIKeyNotMatched
 	}
 

@@ -570,3 +570,29 @@ func TestWebhookAuthenticator_POST_DefaultBody(t *testing.T) {
 		})
 	}
 }
+
+func TestWebhookAuthenticator_NullTransformedResponse(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"x-hasura-role":"user"}`))
+	}))
+	defer server.Close()
+
+	var config RelyAuthWebhookConfig
+
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"mode": "webhook",
+		"method": "GET",
+		"url": {"value": "`+server.URL+`"},
+		"customResponse": {
+			"response": {"type": "gotmpl", "contentType": "application/json", "template": "null"}
+		}
+	}`), &config))
+
+	authenticator, err := NewWebhookAuthenticator(&config, authmode.NewRelyAuthenticatorOptions())
+	require.NoError(t, err)
+	defer authenticator.Close()
+
+	_, err = authenticator.Authenticate(t.Context(), &authmode.AuthenticateRequestData{})
+	assert.ErrorIs(t, err, ErrMalformedTransformedResponseBody)
+}

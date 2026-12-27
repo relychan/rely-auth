@@ -229,6 +229,11 @@ func (j *JWTKeySet) getClaimsFromNamespace(rawClaims map[string]any) (map[string
 			)
 		}
 
+		// The decoded map is nil if the claims string is "null".
+		if rawJSONValue == nil {
+			return map[string]any{}, nil
+		}
+
 		return rawJSONValue, nil
 	}
 

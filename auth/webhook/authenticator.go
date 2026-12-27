@@ -21,7 +21,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"reflect"
 
 	"github.com/hasura/goenvconf"
 	"github.com/relychan/gohttpc"
@@ -346,9 +345,9 @@ func (wa *WebhookAuthenticator) evaluateResponseBody(
 	sessionVariables, ok := newBody.(map[string]any)
 	if !ok {
 		err := fmt.Errorf(
-			"%w, got: %s",
+			"%w, got: %T",
 			ErrMalformedTransformedResponseBody,
-			reflect.TypeOf(newBody).String(),
+			newBody,
 		)
 
 		return nil, err
