@@ -10,7 +10,7 @@ RUN go mod download
 COPY . .
 
 RUN CGO_ENABLED=0 go build \
-    -ldflags "-X github.com/relychan/rely-auth/server.BuildVersion=${VERSION}" \
+    -ldflags "-X main.BuildVersion=${VERSION}" \
     -v -o rely-auth ./server
 
 # stage 2: production image
